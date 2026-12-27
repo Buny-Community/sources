@@ -60,6 +60,8 @@ impl WeTriedTLS {
 		// `adult` makes no difference today, but the site sends it and it keeps
 		// any adult series from being gated out later.
 		qs.set("adult", Some("true"));
+		// The site also has a few comics, whose chapters are images.
+		qs.set("series_type", Some("Novel"));
 		qs.set("page", Some(&page.max(1).to_string()));
 		qs.set("perPage", Some(&NOVEL_PAGE_SIZE.to_string()));
 
@@ -264,7 +266,7 @@ impl Source for WeTriedTLS {
 
 fn parse_novel_item(item: &Value) -> Option<Novel> {
 	let key = item["series_slug"].as_str().filter(|s| !s.is_empty())?;
-	// Every series is a novel today; the CMS also supports comics.
+	// Lists ask for novels only; this guards against anything else.
 	if item["series_type"].as_str().is_some_and(|t| t != "Novel") {
 		return None;
 	}

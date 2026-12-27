@@ -33,7 +33,6 @@ impl Source for RoyalRoad {
 		page: i32,
 		filters: Vec<FilterValue>,
 	) -> Result<NovelPageResult> {
-		// https://novelfire.net/search?keyword=shadow&page=4
 		let mut qs = QueryParameters::new();
 		qs.push("globalFilters", Some("false"));
 		qs.push("title", query.as_deref());

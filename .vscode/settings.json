@@ -1,7 +1,6 @@
 {
   "rust-analyzer.linkedProjects": [
     "sources/en.chikari/Cargo.toml",
-    "sources/en.novel-fire/Cargo.toml",
     "sources/en.novelarchive/Cargo.toml",
     "sources/en.novelbuddy/Cargo.toml",
     "sources/en.novelfull/Cargo.toml",
