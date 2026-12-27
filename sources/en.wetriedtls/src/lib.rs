@@ -233,14 +233,18 @@ impl Source for WeTriedTLS {
 		let json = Self::get_json(&format!("{API_URL}/chapter/{}/{}", novel.key, chapter.key))?;
 
 		if json["paywall"].as_bool().unwrap_or(false) {
-			return match json["chapter"]["price"].as_i64() {
-				Some(price) if price > 0 => Err(error!(
-					"This chapter is premium on We Tried TLS ({price} coins). It can only be unlocked on the website."
-				)),
-				_ => Err(error!(
-					"This chapter is premium on We Tried TLS. It can only be unlocked on the website."
-				)),
-			};
+			match json["chapter"]["price"].as_i64() {
+				Some(price) if price > 0 => {
+					return Err(error!(
+						"This chapter is premium on We Tried TLS ({price} coins). It can only be unlocked on the website."
+					));
+				}
+				_ => {
+					return Err(error!(
+						"This chapter is premium on We Tried TLS. It can only be unlocked on the website."
+					));
+				}
+			}
 		}
 
 		let body = json["chapter"]["chapter_content"]
@@ -462,7 +466,13 @@ fn unescape(text: &str) -> String {
 	out
 }
 
-register_source!(WeTriedTLS, ListingProvider, Home, DeepLinkHandler);
+register_source!(
+	WeTriedTLS,
+	ListingProvider,
+	Home,
+	DeepLinkHandler,
+	ReviewProvider
+);
 
 #[cfg(test)]
 mod tests;
