@@ -203,6 +203,13 @@ impl Source for FenrirRealm {
 		let format = json["content_format"].as_str().unwrap_or("json");
 		let body = json["content"].as_str().unwrap_or("").trim();
 		let price = json["locked"]["price"].as_i64().unwrap_or(0);
+		// Free chapters are also sent as "locked", with no text, until the site's
+		// reader has passed its human check (Turnstile), which a source can't do.
+		if format == "locked" && price <= 0 {
+			bail!(
+				"Fenrir Realm requires a human check before it shows this chapter. It can only be read on the website."
+			);
+		}
 		if format == "locked" || body == "..." || (price > 0 && format == "text") {
 			if price > 0 {
 				bail!(
@@ -363,7 +370,7 @@ fn parse_chapters(items: &[Value], novel_key: &str) -> Vec<Chapter> {
 		.into_iter()
 		.enumerate()
 		.filter_map(|(i, ch)| {
-			let id = ch["id"].as_i64()?;
+			let id = ch["uuid"].as_str().filter(|id| !id.is_empty())?;
 			let (volume_number, chapter_number) = if rising {
 				key(ch)
 			} else {

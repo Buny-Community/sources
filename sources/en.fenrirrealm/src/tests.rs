@@ -5,6 +5,7 @@ use buny::{
 use buny_test::buny_test;
 
 const REGRESSION: &str = "absolute-regression";
+const REGRESSION_CHAPTER_1: &str = "39815bd3-0490-4e26-b752-d6ac511de990";
 
 fn paragraphs(blocks: &[ContentBlock]) -> Vec<&str> {
 	blocks
@@ -14,11 +15,6 @@ fn paragraphs(blocks: &[ContentBlock]) -> Vec<&str> {
 			_ => None,
 		})
 		.collect()
-}
-
-fn has_invisible(text: &str) -> bool {
-	text.chars()
-		.any(|c| matches!(c, '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}'))
 }
 
 fn search(filters: Vec<FilterValue>) -> NovelPageResult {
@@ -69,11 +65,11 @@ fn test_search_and_novel() {
 	assert!(novel.tags.as_ref().unwrap().iter().any(|t| t == "Wuxia"));
 	assert_eq!(novel.content_rating, ContentRating::Safe);
 
-	// Every chapter in one reply, in reading order, free ones first.
+	// Every chapter in one reply, in reading order.
 	assert_eq!(novel.has_more_chapters, Some(false));
 	let chapters = novel.chapters.unwrap();
 	assert!(chapters.len() > 890, "{}", chapters.len());
-	assert_eq!(chapters[0].key, "12471");
+	assert_eq!(chapters[0].key, REGRESSION_CHAPTER_1);
 	assert_eq!(chapters[0].chapter_number, Some(1.0));
 	assert_eq!(chapters[0].title.as_deref(), Some("Send Me to the Past"));
 	assert_eq!(chapters[0].volume_number, None);
@@ -88,8 +84,6 @@ fn test_search_and_novel() {
 			.windows(2)
 			.all(|w| w[0].chapter_number < w[1].chapter_number)
 	);
-	// Paid chapters are the newest ones.
-	assert!(chapters.last().unwrap().locked);
 	println!(
 		"{} chapters, {} locked",
 		chapters.len(),
@@ -98,73 +92,39 @@ fn test_search_and_novel() {
 }
 
 #[buny_test]
-fn test_chapter_json_body() {
-	// Chapter 1 of Absolute Regression is a TipTap document that opens with four
-	// credit lines, "=====", and "< Chapter 1: Send Me to the Past >".
+fn test_free_chapter_needs_human_check() {
+	// Since 2026-12 the API sends free chapters as "locked" with no text unless
+	// the reader has passed Turnstile. The error must not call them premium. If
+	// this fails because text came back, test the chapter bodies live again.
 	let source = FenrirRealm::new();
 	let novel = Novel {
 		key: REGRESSION.into(),
 		..Default::default()
 	};
 	let chapter = Chapter {
-		key: "12471".into(),
+		key: REGRESSION_CHAPTER_1.into(),
 		..Default::default()
 	};
-	let blocks = source.get_chapter_content_list(novel, chapter).unwrap();
-	let text = paragraphs(&blocks);
-	println!(
-		"{} blocks: {:?} .. {:?}",
-		blocks.len(),
-		&text[..3],
-		text.last()
-	);
-	assert!(blocks.len() > 50);
-	assert!(text[0].starts_with("Spirit Master Seo Gong silently stared"));
-	assert!(text.iter().all(|t| !t.contains("Translator")));
-}
-
-#[buny_test]
-fn test_chapter_html_body() {
-	// An HTML chapter with both watermarks: hidden junk divs and zero-width runs.
-	let source = FenrirRealm::new();
-	let slug = "1-second-invincibility-in-the-game";
-	let novel = source
-		.get_novel_update(
-			Novel {
-				key: slug.into(),
-				..Default::default()
-			},
-			false,
-			true,
-			1,
-		)
-		.unwrap();
-	let first = novel.chapters.as_ref().unwrap()[0].clone();
-	let blocks = source.get_chapter_content_list(novel, first).unwrap();
-	let text = paragraphs(&blocks);
-	println!(
-		"{} blocks: {:?} .. {:?}",
-		blocks.len(),
-		&text[..3],
-		text.last()
-	);
-	assert_eq!(text[0], "An unbelievable event has occurred.");
-	assert!(text.len() > 50);
-	assert!(text.iter().all(|t| !has_invisible(t)));
-	// The junk strings are one long run of letters and digits.
-	assert!(
-		text.iter()
-			.all(|t| t.contains(' ') || t.chars().count() < 40)
-	);
+	let err = source
+		.get_chapter_content_list(novel, chapter)
+		.expect_err("free chapters are behind a human check");
+	let err = format!("{err:?}");
+	assert!(err.contains("human check"), "{err}");
 }
 
 #[buny_test]
 fn test_locked_chapter() {
+	// The "premium" sort starts with the series that has the most paid chapters.
 	let source = FenrirRealm::new();
+	let premium = search(vec![FilterValue::Sort {
+		id: "sort".into(),
+		index: 7,
+		ascending: false,
+	}]);
 	let novel = source
 		.get_novel_update(
 			Novel {
-				key: REGRESSION.into(),
+				key: premium.entries[0].key.clone(),
 				..Default::default()
 			},
 			false,
@@ -172,10 +132,10 @@ fn test_locked_chapter() {
 			1,
 		)
 		.unwrap();
-	let locked = novel
-		.chapters
-		.as_ref()
-		.unwrap()
+	let chapters = novel.chapters.as_ref().unwrap();
+	// Paid chapters are the newest ones.
+	assert!(!chapters[0].locked && chapters.last().unwrap().locked);
+	let locked = chapters
 		.iter()
 		.rev()
 		.find(|c| c.locked)
@@ -273,10 +233,11 @@ fn test_sorts() {
 		index: 5,
 		ascending: false,
 	}]);
+	// Punctuation and digits sort before letters.
 	assert!(
 		title.entries[0]
 			.title
-			.starts_with(|c: char| c.is_ascii_digit())
+			.starts_with(|c: char| !c.is_alphabetic())
 	);
 }
 
@@ -353,13 +314,17 @@ fn test_filters() {
 			.all(|n| n.status != NovelStatus::Ongoing)
 	);
 
-	// Tag 721 is "Transmigration".
+	// Tag 721 is "Transmigration". Lists only carry genres; the series page has
+	// the tags.
 	let tagged = search(vec![FilterValue::MultiSelect {
 		id: "tags".into(),
 		included: vec!["721".into()],
 		excluded: Vec::new(),
 	}]);
-	assert!(with_genre("Transmigration", &tagged));
+	let first = FenrirRealm::new()
+		.get_novel_update(tagged.entries[0].clone(), true, false, 1)
+		.unwrap();
+	assert!(first.tags.unwrap().iter().any(|t| t == "Transmigration"));
 
 	// Types aren't shown on entries; "Original" has ~30 series, so one page
 	// with no next page.
@@ -448,7 +413,7 @@ fn test_deep_links() {
 		source
 			.handle_deep_link("https://fenrirealm.com/series/absolute-regression/1?x=1".into())
 			.unwrap(),
-		Some(DeepLinkResult::Chapter { novel_key, key }) if novel_key == REGRESSION && key == "12471"
+		Some(DeepLinkResult::Chapter { novel_key, key }) if novel_key == REGRESSION && key == REGRESSION_CHAPTER_1
 	));
 	// A chapter inside a volume.
 	assert!(matches!(
@@ -457,7 +422,8 @@ fn test_deep_links() {
 				"https://fenrirealm.com/series/empress-call-me-by-my-title-at-work/vol-1/1".into()
 			)
 			.unwrap(),
-		Some(DeepLinkResult::Chapter { key, .. }) if key == "93625"
+		Some(DeepLinkResult::Chapter { novel_key, key })
+			if novel_key == "empress-call-me-by-my-title-at-work" && key.len() == 36
 	));
 	assert!(
 		source
@@ -547,7 +513,7 @@ fn test_chapter_title() {
 
 fn chapter_json(id: i64, number: f64, part: Option<i64>, group: Option<i64>) -> Value {
 	serde_json::json!({
-		"id": id,
+		"uuid": id.to_string(),
 		"slug": format!("{number}"),
 		"name": format!(" Chapter {number}"),
 		"title": null,

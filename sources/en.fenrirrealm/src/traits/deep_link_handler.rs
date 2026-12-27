@@ -8,8 +8,8 @@ use crate::{API_URL, BASE_URL, FenrirRealm};
 impl DeepLinkHandler for FenrirRealm {
 	// Handles https://fenrirealm.com/series/<slug> and chapter pages,
 	// https://fenrirealm.com/series/<slug>/<chapter-slug>, where the chapter slug
-	// can include a volume ("vol-1/42-1"). Chapters are keyed by their numeric
-	// id, which only the chapter list has, so it is looked up there.
+	// can include a volume ("vol-1/42-1"). Chapters are keyed by their
+	// uuid, which only the chapter list has, so it is looked up there.
 	fn handle_deep_link(&self, url: String) -> Result<Option<DeepLinkResult>> {
 		let Some(path) = url
 			.strip_prefix(BASE_URL)
@@ -42,7 +42,7 @@ impl DeepLinkHandler for FenrirRealm {
 			.into_iter()
 			.flatten()
 			.find(|ch| ch["slug"].as_str() == Some(chapter_slug))
-			.and_then(|ch: &Value| ch["id"].as_i64());
+			.and_then(|ch: &Value| ch["uuid"].as_str());
 		Ok(Some(match id {
 			Some(id) => DeepLinkResult::Chapter {
 				novel_key: slug.to_string(),
