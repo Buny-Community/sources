@@ -19,7 +19,7 @@ enum Kind {
 	Vertical,
 }
 
-// (listing id, title, component kind). Ids are /api/novels sort values, or
+// (listing id, title, component kind). Ids are /api/series sort values, or
 // "completed" (see `Chikari::listing`).
 const SECTIONS: [(&str, &str, Kind); 6] = [
 	("trending", "Trending", Kind::Details),
@@ -97,10 +97,10 @@ fn popular_lists() -> Result<Vec<Link>> {
 		.filter_map(|list| {
 			let id = list["id"].as_i64()?;
 			let title = list["title"].as_str()?.trim();
-			let covers = list["cover_urls"].as_array()?;
+			let covers = list["covers"].as_array()?;
 			let cover = covers
 				.iter()
-				.filter_map(|c| c.as_str())
+				.filter_map(|c| c["url"].as_str())
 				.find(|c| c.contains("/novels/"))?;
 			Some(Link {
 				title: title.to_string(),

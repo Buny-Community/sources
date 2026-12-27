@@ -24,10 +24,10 @@ const CHAPTER_PAGE_SIZE: i32 = 500;
 
 // Listing ids of the form "list:<id>" open a user-curated list (/api/lists/<id>).
 const USER_LIST_PREFIX: &str = "list:";
-// Popular completed novels; every other listing id is an /api/novels sort value.
+// Popular completed novels; every other listing id is an /api/series sort value.
 const COMPLETED_LISTING: &str = "completed";
 
-// Sort values accepted by /api/novels, in the order of the sort filter options.
+// Sort values accepted by /api/series, in the order of the sort filter options.
 // An unknown sort value falls back to "updated" rather than erroring.
 const SORT_VALUES: [&str; 6] = [
 	"popular",
@@ -62,12 +62,15 @@ impl Chikari {
 		}
 	}
 
+	// /api/series lists comics too, so ask for novels. A novel's own endpoints are
+	// still under /api/novels.
 	fn novel_list(qs: &mut QueryParameters, page: i32) -> Result<NovelPageResult> {
 		let offset = (page.max(1) - 1) * NOVEL_PAGE_SIZE;
+		qs.set("type", Some("novel"));
 		qs.set("limit", Some(&NOVEL_PAGE_SIZE.to_string()));
 		qs.set("offset", Some(&offset.to_string()));
 
-		let json = Self::get_json(&format!("{API_URL}/novels?{qs}"))?;
+		let json = Self::get_json(&format!("{API_URL}/series?{qs}"))?;
 		let items = json["items"]
 			.as_array()
 			.ok_or(error!("Invalid novel list"))?;
@@ -143,9 +146,11 @@ impl Source for Chikari {
 				}
 				FilterValue::Select { id, value } => match id.as_str() {
 					"status" if value != "all" => qs.push("status", Some(&value)),
-					// adult=true returns only NSFW novels; omitting it returns only SFW ones.
-					// There is no value that returns both.
-					"content" if value == "adult" => qs.push("adult", Some("true")),
+					// Without a rating, only "safe" and "suggestive" novels are returned.
+					// Ratings are comma-joined; of repeated params, only the last counts.
+					"content" if value == "adult" => {
+						qs.push("content_rating", Some("erotica,pornographic"))
+					}
 					_ => {}
 				},
 				// Genres are repeated params; a comma-joined value matches nothing.
