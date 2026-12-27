@@ -50,7 +50,7 @@ fn test_search_and_novel() {
 			.starts_with("On the way")
 	);
 	assert!(!novel.description.as_deref().unwrap().contains('<'));
-	assert_eq!(novel.status, NovelStatus::Ongoing);
+	assert_eq!(novel.status, NovelStatus::Completed);
 	assert!(
 		novel
 			.tags
@@ -71,7 +71,7 @@ fn test_search_and_novel() {
 	assert!(chapters[1].date_uploaded.is_some());
 	assert!(chapters.iter().all(|c| !c.locked));
 
-	// The last page ends with the paid chapters, locked, in number order.
+	// The last page is in number order too.
 	let last = source
 		.get_novel_update(novel.clone(), false, true, 2)
 		.unwrap();
@@ -83,8 +83,6 @@ fn test_search_and_novel() {
 		last.iter().filter(|c| c.locked).count(),
 		last.last()
 	);
-	assert!(last.iter().any(|c| c.locked));
-	assert!(last.last().unwrap().locked);
 	assert!(
 		last.windows(2)
 			.all(|w| w[0].chapter_number <= w[1].chapter_number)
@@ -99,11 +97,43 @@ fn test_search_and_novel() {
 	// Credits and the repeated heading are gone; the story starts right away.
 	assert!(text[0].starts_with("\"What's happening?"));
 	assert!(text.iter().all(|t| !t.to_lowercase().contains("discord")));
+}
 
-	let locked = last.iter().rev().find(|c| c.locked).unwrap().clone();
-	let err = source.get_chapter_content_list(novel, locked);
-	println!("{err:?}");
-	assert!(err.is_err());
+#[buny_test]
+fn test_locked_chapters() {
+	// A series that is still releasing ends with its paid chapters, locked, in
+	// number order. The latest listing starts with one.
+	let source = WeTriedTLS::new();
+	let listing = Listing {
+		id: "latest".into(),
+		..Default::default()
+	};
+	let mut novel = source.get_novel_list(listing, 1).unwrap().entries[0].clone();
+	let mut page = 1;
+	let last = loop {
+		novel = source
+			.get_novel_update(novel, page == 1, true, page)
+			.unwrap();
+		if novel.has_more_chapters != Some(true) {
+			break novel.chapters.clone().unwrap();
+		}
+		page += 1;
+	};
+	println!(
+		"{}: {} locked of {}",
+		novel.key,
+		last.iter().filter(|c| c.locked).count(),
+		last.len()
+	);
+	assert!(last.last().unwrap().locked);
+	assert!(
+		last.windows(2)
+			.all(|w| w[0].chapter_number <= w[1].chapter_number)
+	);
+	let err = source
+		.get_chapter_content_list(novel, last.last().unwrap().clone())
+		.expect_err("paid chapter");
+	assert!(format!("{err:?}").contains("premium"));
 }
 
 #[buny_test]
