@@ -16,8 +16,8 @@ pub mod traits;
 
 pub(crate) struct NovelArchive;
 
-pub(crate) const BASE_URL: &str = "https://novelarchive.cc";
-pub(crate) const API_BASE: &str = "https://novelarchive.cc/api";
+pub(crate) const BASE_URL: &str = "https://novelarchive.st";
+pub(crate) const API_BASE: &str = "https://novelarchive.st/api";
 
 const SORT_IDS: [&str; 4] = ["recent", "popular", "rating", "chapters"];
 
@@ -282,8 +282,8 @@ mod test {
 
 	#[buny_test]
 	fn test_chapter_numbers() {
-		// "A Knight Who Eternally Regresses" starts at "Chapter 0: Prologue",
-		// and labels chapter 119 "Chapter 118: Leap".
+		// "A Knight Who Eternally Regresses" mixes "Chapter 1 - Name" with
+		// "Chapter 671: Name" and repeats some labels.
 		let novel = NovelArchive::new()
 			.get_novel_update(
 				Novel {
@@ -300,20 +300,17 @@ mod test {
 		assert!(chapters.len() > 950);
 		let first = &chapters[0];
 		assert_eq!(first.key, "1");
-		assert_eq!(first.chapter_number, Some(0.0));
-		assert_eq!(first.title.as_deref(), Some("Prologue"));
+		assert_eq!(first.chapter_number, Some(1.0));
+		assert_eq!(first.title.as_deref(), Some("My Dream Was to Be a Knight."));
 		assert_eq!(
 			first.url.as_deref(),
-			Some("https://novelarchive.cc/reader?novel=69fede66a5f4c7d1b734e190&chapter=1")
+			Some("https://novelarchive.st/reader?novel=69fede66a5f4c7d1b734e190&chapter=1")
 		);
-		assert_eq!(chapters[1].chapter_number, Some(1.0));
-		assert_eq!(
-			chapters[1].title.as_deref(),
-			Some("My Dream was to be a Knight")
-		);
-		assert_eq!(chapters[119].chapter_number, Some(119.0));
-		assert_eq!(chapters[119].title.as_deref(), Some("Chapter 118: Leap"));
-		assert_eq!(chapters[120].chapter_number, Some(120.0));
+		assert_eq!(chapters[1].chapter_number, Some(2.0));
+		assert_eq!(chapters[1].title.as_deref(), Some("Lantern"));
+		assert_eq!(chapters[119].chapter_number, Some(120.0));
+		assert_eq!(chapters[119].title.as_deref(), Some("Doing Well"));
+		assert_eq!(chapters[120].chapter_number, Some(121.0));
 		assert!(
 			chapters
 				.windows(2)
